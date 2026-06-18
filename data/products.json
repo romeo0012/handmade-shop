@@ -1,0 +1,212 @@
+[
+  {
+    "id": "bag-01",
+    "name": "Kožená crossbody kabelka",
+    "category": "bag",
+    "price": 1890,
+    "image": "/img/bag-01.jpg",
+    "description": "Ručně šitá crossbody kabelka z pravé hovězí kůže. Ideální na každodenní nošení. Uvnitř prostorná kapsa na zip a dvě přihrádky na telefon a drobnosti. Nastavitelný popruh.",
+    "details": [
+      "Rozměry: 25 × 18 × 8 cm",
+      "Materiál: hovězí kůže",
+      "Podšívka: bavlněná látka",
+      "Kování: mosaz"
+    ],
+    "featured": true
+  },
+  {
+    "id": "bag-02",
+    "name": "Pletená nákupní taška",
+    "category": "bag",
+    "price": 890,
+    "image": "/img/bag-02.jpg",
+    "description": "Bavlněná pletená taška vhodná na nákupy i na pláž. Pevný úplet z nesrážlivé bavlny, nosnost až 10 kg. Skvělá ekologická alternativa k igelitkám.",
+    "details": [
+      "Rozměry: 40 × 35 cm",
+      "Materiál: 100% bavlna",
+      "Praní: 30 °C",
+      "Nosnost: až 10 kg"
+    ],
+    "featured": false
+  },
+  {
+    "id": "bag-03",
+    "name": "Psaníčko z mikiny",
+    "category": "bag",
+    "price": 650,
+    "image": "/img/bag-03.jpg",
+    "description": "Hřejivé psaníčko ušité z recyklované mikiny. Zapínání na zip, uvnitř jedna kapsa. Měkké, lehké a originální.",
+    "details": [
+      "Rozměry: 20 × 13 × 3 cm",
+      "Materiál: recyklovaná mikina",
+      "Podšívka: fleece",
+      "Zapínání: zip"
+    ],
+    "featured": false
+  },
+  {
+    "id": "bag-04",
+    "name": "Batoh s macrame výpletem",
+    "category": "bag",
+    "price": 2450,
+    "image": "/img/bag-04.jpg",
+    "description": "Elegantní batoh zdobený ručním macrame výpletem. Kombinuje přírodní len a bavlněnou šňůru. Ideální na výlety i do města.",
+    "details": [
+      "Rozměry: 30 × 38 × 12 cm",
+      "Materiál: len + bavlněná šňůra",
+      "Podšívka: bavlna",
+      "Stahování: kožený řemínek"
+    ],
+    "featured": true
+  },
+  {
+    "id": "bag-05",
+    "name": "Síťovka na nákup",
+    "category": "bag",
+    "price": 390,
+    "image": "/img/bag-05.jpg",
+    "description": "Bavlněná síťovka na nákup, ručně háčkovaná. Vejde se do kapsy, unese překvapivě mnoho. K dostání v různých barvách.",
+    "details": [
+      "Rozměry po roztažení: 35 × 30 cm",
+      "Materiál: 100% bavlna",
+      "Háčkovaná",
+      "Praní: 30 °C"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-01",
+    "name": "Vlněný svetr s copánkovým vzorem",
+    "category": "knit",
+    "price": 2850,
+    "image": "/img/knit-01.jpg",
+    "description": "Ručně pletený svetr z merino vlny s tradičním copánkovým vzorem. Teplý, prodyšný a příjemný na dotek. Každý kus je originál.",
+    "details": [
+      "Materiál: 100% merino vlna",
+      "Pleteno ručně",
+      "Doporučené praní: ruční",
+      "Unisex střih"
+    ],
+    "featured": true
+  },
+  {
+    "id": "knit-02",
+    "name": "Háčkovaná čepice s bambulí",
+    "category": "knit",
+    "price": 490,
+    "image": "/img/knit-02.jpg",
+    "description": "Měkoučká háčkovaná čepice s nadýchanou bambulí. K dostání v dezénových barvách. Skvělý dárek na zimu.",
+    "details": [
+      "Materiál: akryl + vlna mix",
+      "Háčkováno ručně",
+      "Obvod: 54–58 cm",
+      "Bambule: přírodní kožešina / akryl dle varianty"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-03",
+    "name": "Pletené nákolenky",
+    "category": "knit",
+    "price": 350,
+    "image": "/img/knit-03.jpg",
+    "description": "Ručně pletené nákolenky ze směsi vlny a alpaky. Hřejí a stylově doplní podzimní outfit.",
+    "details": [
+      "Materiál: 50% vlna, 50% alpaka",
+      "Délka: 35 cm",
+      "Pleteno ručně",
+      "Jedna velikost"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-04",
+    "name": "Šála nekonečno",
+    "category": "knit",
+    "price": 790,
+    "image": "/img/knit-04.jpg",
+    "description": "Měkká kruhová šála pletená silnou jehlicí. Díky objemnému patentu skvěle hřeje a přitom je lehká.",
+    "details": [
+      "Materiál: 70% vlna, 30% polyamid",
+      "Obvod: 150 cm",
+      "Šířka: 25 cm",
+      "Pleteno ručně"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-05",
+    "name": "Háčkovaný svetřík pro děti",
+    "category": "knit",
+    "price": 1250,
+    "image": "/uploads/1781624814273-775782702.png",
+    "description": "Dětský háčkovaný svetřík s knoflíčky. Vyroben z jemné bavlny, vhodný pro citlivou pokožku. Velikosti 74–110.",
+    "details": [
+      "Materiál: 100% bavlna\r",
+      "Háčkováno ručně\r",
+      "Velikosti: 74/80, 86/92, 98/104\r",
+      "Zapínání: dřevěné knoflíčky"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-06",
+    "name": "Pletená deka vintage",
+    "category": "knit",
+    "price": 3200,
+    "image": "/img/knit-06.jpg",
+    "description": "Velká ručně pletená deka s vintage vzorem. Vyrobená z hrubé vlny, zahřeje celou rodinu. Každá deka je originální svým barevným provedením.",
+    "details": [
+      "Rozměry: 130 × 170 cm",
+      "Materiál: hrubá vlna",
+      "Pleteno ručně",
+      "Doporučené chemické čištění"
+    ],
+    "featured": true
+  },
+  {
+    "id": "bag-06",
+    "name": "Kabelka z vlny na háčkování",
+    "category": "bag",
+    "price": 1450,
+    "image": "/img/bag-06.jpg",
+    "description": "Háčkovaná kabelka z pevné vlny s dřevěnými uchy. Rustikální vzhled, moderní styl. Uvnitř všitá kapsa na zip.",
+    "details": [
+      "Rozměry: 28 × 22 × 5 cm",
+      "Materiál: vlna + dřevěná ucha",
+      "Háčkováno ručně",
+      "Podšívka: bavlna"
+    ],
+    "featured": false
+  },
+  {
+    "id": "bag-07",
+    "name": "Pouzdro na brýle háčkované",
+    "category": "bag",
+    "price": 290,
+    "image": "/img/bag-07.jpg",
+    "description": "Háčkované pouzdro na brýle s podšívkou. Chrání skla před poškrábáním. Barevně sladíte se svým šátkem či čepicí.",
+    "details": [
+      "Rozměry: 16 × 7 cm",
+      "Materiál: bavlna",
+      "Háčkováno ručně",
+      "Podšívka: mikrovlákno"
+    ],
+    "featured": false
+  },
+  {
+    "id": "knit-07",
+    "name": "Čelenka pletená s copánkem",
+    "category": "knit",
+    "price": 290,
+    "image": "/img/knit-07.jpg",
+    "description": "Pletená čelenka s výrazným copánkovým vzorem. Hřeje přes uši a drží účes na místě. Skvělý doplněk na podzim.",
+    "details": [
+      "Materiál: vlna s příměsí",
+      "Pleteno ručně",
+      "Šířka: 10 cm",
+      "Jedna velikost"
+    ],
+    "featured": false
+  }
+]

@@ -1,0 +1,36 @@
+<%- include('partials/header', { title: 'Admin | Handmade Shop', cart: typeof cart !== 'undefined' ? cart : [] }) %>
+
+<section class="admin">
+  <h1>Správa produktů</h1>
+  <table class="admin-table">
+    <thead>
+      <tr>
+        <th>Foto</th>
+        <th>Název</th>
+        <th>Cena</th>
+        <th>Kategorie</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% products.forEach(function(p) { %>
+        <tr>
+          <td>
+            <% if (p.image && p.image.startsWith('/uploads/')) { %>
+              <img src="<%= p.image %>" class="admin-thumb">
+            <% } else { %>
+              <div class="admin-thumb placeholder"><%= p.name.charAt(0) %></div>
+            <% } %>
+          </td>
+          <td><%= p.name %></td>
+          <td><%= p.price %> Kč</td>
+          <td><%= p.category === 'bag' ? 'Kabelka' : 'Pletené' %></td>
+          <td><a href="/admin/product/<%= p.id %>" class="btn btn-sm">Upravit</a></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <a href="/" class="back-link">&larr; Zpět na obchod</a>
+</section>
+
+<%- include('partials/footer') %>

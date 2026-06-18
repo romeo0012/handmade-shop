@@ -1,0 +1,57 @@
+<%- include('partials/header', { title: 'Košík | Handmade Shop', cart: cart }) %>
+
+<h1 style="margin-bottom: 20px;">Nákupní košík</h1>
+
+<% if (!cart || cart.length === 0) { %>
+  <div class="empty-cart">
+    <p>Košík je prázdný.</p>
+    <a href="/" class="btn">Pokračovat v nákupu</a>
+  </div>
+<% } else { %>
+  <table class="cart-table">
+    <thead>
+      <tr>
+        <th>Produkt</th>
+        <th>Cena / ks</th>
+        <th>Množství</th>
+        <th>Mezisoučet</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% cart.forEach(function(item) { %>
+        <tr>
+          <td><%= item.name %></td>
+          <td><%= item.price.toLocaleString() %> Kč</td>
+          <td>
+            <form action="/cart/update" method="POST" class="qty-form">
+              <input type="hidden" name="id" value="<%= item.id %>">
+              <input type="number" name="qty" value="<%= item.qty %>" min="0" max="10" onchange="this.form.submit()">
+            </form>
+          </td>
+          <td><strong><%= (item.price * item.qty).toLocaleString() %> Kč</strong></td>
+          <td>
+            <form action="/cart/remove" method="POST">
+              <input type="hidden" name="id" value="<%= item.id %>">
+              <button type="submit" class="btn-remove">Odstranit</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="3"><strong>Celkem</strong></td>
+        <td><strong><%= total.toLocaleString() %> Kč</strong></td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="cart-actions">
+    <a href="/" class="btn btn-secondary">Pokračovat v nákupu</a>
+    <a href="/contact" class="btn">Odeslat poptávku</a>
+  </div>
+<% } %>
+
+<%- include('partials/footer') %>

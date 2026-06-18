@@ -1,0 +1,36 @@
+<%- include('partials/header', { title: product.name + ' | Handmade Shop', cart: typeof cart !== 'undefined' ? cart : [] }) %>
+
+<div class="product-detail">
+  <div class="detail-img">
+    <% if (product.image && product.image.startsWith('/uploads/')) { %>
+      <img src="<%= product.image %>" alt="<%= product.name %>" class="detail-photo">
+    <% } else { %>
+      <div class="placeholder-img placeholder-lg"><%= product.name.charAt(0) %></div>
+    <% } %>
+  </div>
+  <div class="detail-info">
+    <span class="tag <%= product.category === 'bag' ? 'tag-bag' : 'tag-knit' %>"><%= product.category === 'bag' ? 'Kabelka' : 'Pletené' %></span>
+    <h1><%= product.name %></h1>
+    <p class="detail-price"><%= product.price.toLocaleString() %> Kč</p>
+    <p class="detail-desc"><%= product.description %></p>
+
+    <ul class="detail-specs">
+      <% product.details.forEach(function(d) { %>
+        <li><%= d %></li>
+      <% }) %>
+    </ul>
+
+    <form action="/cart/add" method="POST" class="add-to-cart-form">
+      <input type="hidden" name="id" value="<%= product.id %>">
+      <label>
+        Počet kusů:
+        <input type="number" name="qty" value="1" min="1" max="10">
+      </label>
+      <button type="submit" class="btn">Přidat do košíku</button>
+    </form>
+
+    <a href="/" class="back-link">&larr; Zpět na přehled</a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

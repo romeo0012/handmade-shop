@@ -1,0 +1,52 @@
+<%- include('partials/header', { title: 'Handmade Shop', cart: typeof cart !== 'undefined' ? cart : [] }) %>
+
+<section class="hero">
+  <h1>Ručně vyráběné kabelky a pletené zboží</h1>
+  <p>Každý kus je originál &mdash; vyrobený s láskou a důrazem na detail</p>
+</section>
+
+<section id="bags" class="category-section">
+  <h2>Kabelky a tašky</h2>
+  <div class="product-grid">
+    <% bags.forEach(function(p) { %>
+      <a href="/product/<%= p.id %>" class="product-card">
+        <div class="product-img">
+          <% if (p.image && p.image.startsWith('/uploads/')) { %>
+            <img src="<%= p.image %>" alt="<%= p.name %>" class="card-photo">
+          <% } else { %>
+            <div class="placeholder-img"><%= p.name.charAt(0) %></div>
+          <% } %>
+        </div>
+        <div class="product-info">
+          <h3><%= p.name %></h3>
+          <p class="price"><%= p.price.toLocaleString() %> Kč</p>
+          <span class="tag tag-bag">Kabelka</span>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+</section>
+
+<section id="knits" class="category-section">
+  <h2>Pletené zboží</h2>
+  <div class="product-grid">
+    <% knits.forEach(function(p) { %>
+      <a href="/product/<%= p.id %>" class="product-card">
+        <div class="product-img">
+          <% if (p.image && p.image.startsWith('/uploads/')) { %>
+            <img src="<%= p.image %>" alt="<%= p.name %>" class="card-photo">
+          <% } else { %>
+            <div class="placeholder-img"><%= p.name.charAt(0) %></div>
+          <% } %>
+        </div>
+        <div class="product-info">
+          <h3><%= p.name %></h3>
+          <p class="price"><%= p.price.toLocaleString() %> Kč</p>
+          <span class="tag tag-knit">Pletené</span>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

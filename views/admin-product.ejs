@@ -1,0 +1,32 @@
+<%- include('partials/header', { title: 'Upravit ' + product.name + ' | Admin', cart: typeof cart !== 'undefined' ? cart : [] }) %>
+
+<section class="admin">
+  <h1>Upravit produkt</h1>
+
+  <form action="/admin/product/<%= product.id %>" method="POST" enctype="multipart/form-data" class="admin-form">
+    <div class="admin-photo">
+      <p><strong>Aktuální foto:</strong></p>
+      <% if (product.image && product.image.startsWith('/uploads/')) { %>
+        <img src="<%= product.image %>" class="admin-photo-preview">
+      <% } else { %>
+        <div class="placeholder-img"><%= product.name.charAt(0) %></div>
+        <p style="color:#999;font-size:0.85rem;">Zatím není nahráno</p>
+      <% } %>
+      <label class="file-label">Nahrát novou fotku: <input type="file" name="photo" accept="image/*"></label>
+    </div>
+
+    <label>Název produktu: <input type="text" name="name" value="<%= product.name %>"></label>
+    <label>Cena (Kč): <input type="number" name="price" value="<%= product.price %>"></label>
+    <label>Popis: <textarea name="description" rows="4"><%= product.description %></textarea></label>
+    <label>
+      Detaily (jeden na řádek):
+      <textarea name="details" rows="6"><%= product.details.join('\n') %></textarea>
+    </label>
+
+    <button type="submit" class="btn">Uložit změny</button>
+  </form>
+
+  <a href="/admin" class="back-link">&larr; Zpět na přehled produktů</a>
+</section>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,21 @@
+<%- include('partials/header', { title: 'Kontakt | Handmade Shop', cart: typeof cart !== 'undefined' ? cart : [] }) %>
+
+<section class="contact">
+  <h1>Máte zájem? Napište nám!</h1>
+  <p>Všechny produkty vyrábíme na objednávku. Po odeslání poptávky se vám ozveme s termínem dodání a cenou dopravy.</p>
+
+  <form action="/order" method="POST" class="contact-form">
+    <label>Jméno a příjmení: <input type="text" name="name" required></label>
+    <label>E-mail: <input type="email" name="email" required></label>
+    <label>Telefon: <input type="tel" name="phone"></label>
+    <label>
+      Obsah košíku:
+      <textarea readonly><% if (typeof cart !== 'undefined' && cart.length) { %><% cart.forEach(function(item) { %><%= item.name %> × <%= item.qty %> = <%= (item.price * item.qty).toLocaleString() %> Kč
+<% }) %>Celkem: <%= cart.reduce((s,i) => s + i.price * i.qty, 0).toLocaleString() %> Kč<% } else { %>Košík je prázdný – uveďte, o co máte zájem.<% } %></textarea>
+    </label>
+    <label>Vzkaz: <textarea name="message" rows="4" placeholder="Např. preferovaná barva, rozměr, termín..."></textarea></label>
+    <button type="submit" class="btn">Odeslat poptávku</button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>
