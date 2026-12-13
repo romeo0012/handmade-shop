@@ -1,0 +1,13 @@
+<%- include('partials/header', { title: 'Přihlášení | Admin', cart: cart }) %>
+
+<section class="contact">
+  <h1>Přihlášení do administrace</h1>
+  <% if (error) { %><p class="form-error"><%= error %></p><% } %>
+  <form action="/admin/login" method="POST" class="contact-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Heslo: <input type="password" name="password" required autofocus></label>
+    <button type="submit" class="btn">Přihlásit</button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>

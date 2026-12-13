@@ -1,0 +1,41 @@
+<%- include('partials/header', { title: 'Objednávka ' + order.id + ' | Admin', cart: cart }) %>
+
+<section class="admin">
+  <h1>Objednávka č. <%= order.id %> <span class="status status-<%= order.status %>"><%= ({ new: 'Čeká na platbu', paid: 'Zaplaceno', shipped: 'Odesláno', cancelled: 'Zrušeno' })[order.status] %></span></h1>
+  <% if (msg) { %><p class="form-error"><%= msg %></p><% } %>
+
+  <table class="admin-table">
+    <tr><th>Zákazník</th><td><%= order.customer_name %> · <%= order.customer_email %> · <%= order.customer_phone %></td></tr>
+    <tr><th>Doprava</th><td><%= carrier ? carrier.label : order.shipping_carrier %><% if (order.pickup_point_id) { %> – <%= order.pickup_point_name %> (ID <%= order.pickup_point_id %>)<% } else { %> – <%= order.address_street %>, <%= order.address_zip %> <%= order.address_city %><% } %></td></tr>
+    <% if (order.note) { %><tr><th>Poznámka</th><td><%= order.note %></td></tr><% } %>
+    <tr><th>Vytvořena</th><td><%= new Date(order.created_at).toLocaleString('cs-CZ') %></td></tr>
+    <% if (order.package_id) { %><tr><th>Zásilka</th><td>ID <%= order.package_id %><% if (order.tracking_url) { %> · <a href="<%= order.tracking_url %>" rel="noopener">sledování</a><% } %><% if (order.label_url) { %> · <a href="<%= order.label_url %>" rel="noopener">štítek</a><% } %></td></tr><% } %>
+  </table>
+
+  <table class="admin-table">
+    <thead><tr><th>Položka</th><th>Ks</th><th>Cena</th></tr></thead>
+    <tbody>
+      <% order.items.forEach(function(i) { %><tr><td><%= i.name %></td><td><%= i.qty %></td><td><%= money(i.price * i.qty) %> Kč</td></tr><% }) %>
+      <tr><td>Doprava</td><td></td><td><%= money(order.shipping_price) %> Kč</td></tr>
+    </tbody>
+    <tfoot><tr><td><strong>Celkem (VS <%= order.id %>)</strong></td><td></td><td><strong><%= money(order.total) %> Kč</strong></td></tr></tfoot>
+  </table>
+
+  <div class="admin-actions">
+    <% if (order.status === 'new') { %>
+      <form action="/admin/order/<%= order.id %>/status" method="POST"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="paid"><button class="btn">Označit jako zaplacené</button></form>
+    <% } %>
+    <% if (order.status === 'paid') { %>
+      <% if (apiOn && !order.package_id) { %>
+        <form action="/admin/order/<%= order.id %>/shipment" method="POST"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Vytvořit zásilku (Balíkobot)</button></form>
+      <% } %>
+      <form action="/admin/order/<%= order.id %>/status" method="POST"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="shipped"><button class="btn btn-secondary">Označit jako odeslané (ručně)</button></form>
+    <% } %>
+    <% if (order.status === 'new' || order.status === 'paid') { %>
+      <form action="/admin/order/<%= order.id %>/status" method="POST" onsubmit="return confirm('Zrušit objednávku?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="cancelled"><button class="btn btn-secondary">Zrušit objednávku</button></form>
+    <% } %>
+  </div>
+  <a href="/admin/orders" class="back-link">&larr; Zpět na objednávky</a>
+</section>
+
+<%- include('partials/footer') %>

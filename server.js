@@ -1,124 +1,302 @@
+'use strict'
 const express = require('express')
 const session = require('express-session')
 const path = require('path')
-const fs = require('fs')
+const crypto = require('crypto')
 const multer = require('multer')
+const QRCode = require('qrcode')
+
+const db = require('./db')
+const { MariaStore } = require('./lib/session-store')
+const { spayd, ibanValid } = require('./lib/spayd')
+const balikobot = require('./lib/balikobot')
+
+const PORT = process.env.PORT || 3001
+const SHOP_IBAN = process.env.SHOP_IBAN || ''
+const SHOP_NAME = process.env.SHOP_NAME || 'Handmade Shop'
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || ''
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')
+const CARRIERS = balikobot.CARRIERS
+
+const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' }
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, !!IMAGE_EXT[file.mimetype]),
+})
 
 const app = express()
-const PORT = process.env.PORT || 3001
-
-const uploadDir = path.join(__dirname, 'public', 'uploads')
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true })
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname)
-    cb(null, Date.now() + '-' + Math.round(Math.random() * 1e9) + ext)
-  },
-})
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } })
-
 app.set('view engine', 'ejs')
 app.set('views', path.join(__dirname, 'views'))
+app.set('trust proxy', 1)
 app.use(express.static(path.join(__dirname, 'public')))
-app.use(express.urlencoded({ extended: true }))
+
+// fotky produktů jsou v databázi (tabulka product_images)
+app.get('/media/:id', async (req, res) => {
+  const img = /^\d{1,9}$/.test(req.params.id) ? await db.getImage(Number(req.params.id)) : null
+  if (!img) return res.status(404).send('Nenalezeno')
+  res.set({ 'Content-Type': img.mime, 'Cache-Control': 'public, max-age=86400, immutable', 'X-Content-Type-Options': 'nosniff' })
+  res.send(img.data)
+})
+app.use(express.urlencoded({ extended: false, limit: '100kb' }))
+
+app.get('/healthz', async (req, res) => {
+  try { await db.getPool().query('SELECT 1'); res.json({ status: 'ok' }) } catch { res.status(503).json({ status: 'db-down' }) }
+})
+
 app.use(session({
-  secret: 'handmade-shop-secret',
+  name: 'shop.sid',
+  secret: SESSION_SECRET,
   resave: false,
-  saveUninitialized: true,
+  saveUninitialized: false,
+  store: new MariaStore(db.getPool()),
+  cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 7 * 24 * 3600 * 1000 },
 }))
 
-const products = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'products.json'), 'utf-8'))
-
-app.get('/', (req, res) => {
-  const bags = products.filter(p => p.category === 'bag')
-  const knits = products.filter(p => p.category === 'knit')
-  res.render('index', { bags, knits, cart: req.session.cart || [] })
-})
-
-app.get('/product/:id', (req, res) => {
-  const product = products.find(p => p.id === req.params.id)
-  if (!product) return res.redirect('/')
-  res.render('product', { product, cart: req.session.cart || [] })
-})
-
-app.post('/cart/add', (req, res) => {
-  const { id, qty } = req.body
-  const product = products.find(p => p.id === id)
-  if (!product) return res.redirect('/')
-
-  if (!req.session.cart) req.session.cart = []
-  const existing = req.session.cart.find(item => item.id === id)
-  if (existing) {
-    existing.qty += parseInt(qty) || 1
-  } else {
-    req.session.cart.push({ id: product.id, name: product.name, price: product.price, image: product.image, qty: parseInt(qty) || 1 })
+// CSRF: token v session, ověřuje se u každého POST (multipart ověřuje až route po multeru)
+function csrfOk(req) {
+  const sent = (req.body && req.body._csrf) || req.query._csrf || req.get('x-csrf-token') || ''
+  const want = req.session.csrf || ''
+  const a = Buffer.from(String(sent)); const b = Buffer.from(want)
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b)
+}
+app.use((req, res, next) => {
+  if (!req.session.csrf) req.session.csrf = crypto.randomBytes(16).toString('hex')
+  res.locals.csrf = req.session.csrf
+  res.locals.cart = req.session.cart || []
+  res.locals.isAdmin = !!req.session.admin
+  res.locals.money = n => Number(n).toLocaleString('cs-CZ')
+  if (req.method === 'POST' && !(req.headers['content-type'] || '').startsWith('multipart/')) {
+    if (!csrfOk(req)) return res.status(403).send('Neplatný bezpečnostní token (CSRF). Obnovte stránku a zkuste to znovu.')
   }
+  next()
+})
+
+const intOr = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d }
+const cartTotal = cart => cart.reduce((s, i) => s + i.price * i.qty, 0)
+
+// ---------- katalog ----------
+app.get('/', async (req, res) => {
+  const products = await db.listProducts()
+  res.render('index', { bags: products.filter(p => p.category === 'bag'), knits: products.filter(p => p.category === 'knit') })
+})
+
+app.get('/product/:id', async (req, res) => {
+  const product = await db.getProduct(req.params.id)
+  if (!product) return res.redirect('/')
+  res.render('product', { product })
+})
+
+// ---------- košík ----------
+app.post('/cart/add', async (req, res) => {
+  const product = await db.getProduct(String(req.body.id || ''))
+  if (!product) return res.redirect('/')
+  const qty = Math.min(10, Math.max(1, intOr(req.body.qty, 1)))
+  const cart = req.session.cart || (req.session.cart = [])
+  const existing = cart.find(i => i.id === product.id)
+  if (existing) existing.qty = Math.min(10, existing.qty + qty)
+  else cart.push({ id: product.id, name: product.name, price: product.price, image: product.image, qty })
   res.redirect('/cart')
 })
 
 app.post('/cart/update', (req, res) => {
-  const { id, qty } = req.body
-  if (!req.session.cart) return res.redirect('/cart')
-  const item = req.session.cart.find(i => i.id === id)
-  if (item) {
-    const newQty = parseInt(qty)
-    if (newQty > 0) item.qty = newQty
-    else req.session.cart = req.session.cart.filter(i => i.id !== id)
-  }
+  const cart = req.session.cart || []
+  const id = String(req.body.id || '')
+  const q = intOr(req.body.qty, 0)
+  if (q > 0) { const it = cart.find(i => i.id === id); if (it) it.qty = Math.min(10, q) }
+  else req.session.cart = cart.filter(i => i.id !== id)
   res.redirect('/cart')
 })
 
 app.post('/cart/remove', (req, res) => {
-  const { id } = req.body
-  if (req.session.cart) {
-    req.session.cart = req.session.cart.filter(i => i.id !== id)
-  }
+  req.session.cart = (req.session.cart || []).filter(i => i.id !== String(req.body.id || ''))
   res.redirect('/cart')
 })
 
-app.get('/cart', (req, res) => {
+app.get('/cart', (req, res) => res.render('cart', { total: cartTotal(req.session.cart || []) }))
+
+app.get('/contact', (req, res) => res.render('contact'))
+
+// ---------- objednávka ----------
+app.get('/checkout', (req, res) => {
   const cart = req.session.cart || []
-  const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0)
-  res.render('cart', { cart, total })
+  if (!cart.length) return res.redirect('/cart')
+  res.render('checkout', { total: cartTotal(cart), carriers: CARRIERS, apiOn: balikobot.enabled(), error: null, form: {} })
 })
 
-app.get('/contact', (req, res) => {
-  res.render('contact', { cart: req.session.cart || [] })
+// výdejní místa přepravce (jen když je zapnutý Balíkobot)
+app.get('/api/branches/:carrier', async (req, res) => {
+  if (!balikobot.enabled() || !CARRIERS[req.params.carrier]) return res.json([])
+  try { res.json(await balikobot.branches(req.params.carrier)) } catch (e) { console.error(e.message); res.status(502).json({ error: 'Seznam výdejních míst se nepodařilo načíst' }) }
 })
 
-app.post('/order', (req, res) => {
+const clip = (v, n) => String(v || '').trim().slice(0, n)
+
+app.post('/order', async (req, res) => {
+  const cart = req.session.cart || []
+  if (!cart.length) return res.redirect('/cart')
+  const b = req.body
+  const form = {
+    name: clip(b.name, 120), email: clip(b.email, 200), phone: clip(b.phone, 40),
+    street: clip(b.street, 160), city: clip(b.city, 100), zip: clip(b.zip, 12), note: clip(b.note, 1000),
+    carrier: clip(b.carrier, 32), pickupId: clip(b.pickup_id, 64), pickupName: clip(b.pickup_name, 200),
+  }
+  const total = cartTotal(cart)
+  const fail = msg => res.status(400).render('checkout', { total, carriers: CARRIERS, apiOn: balikobot.enabled(), error: msg, form })
+  const carrier = CARRIERS[form.carrier]
+  if (!form.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) return fail('Vyplňte jméno a platný e-mail.')
+  if (!carrier) return fail('Vyberte způsob dopravy.')
+  if (carrier.pickup && !form.pickupId) return fail('Vyberte výdejní místo.')
+  if (!carrier.pickup && (!form.street || !form.city || !/^\d{3} ?\d{2}$/.test(form.zip))) return fail('Vyplňte doručovací adresu (ulice, město, PSČ).')
+  if (!SHOP_IBAN || !ibanValid(SHOP_IBAN)) return fail('Obchod nemá nastavený platný účet pro platbu – kontaktujte nás.')
+
+  // ceny vždy z databáze, ne ze session
+  const fresh = await db.getProducts(cart.map(i => i.id))
+  const byId = new Map(fresh.map(p => [p.id, p]))
+  const lines = cart.filter(i => byId.has(i.id)).map(i => ({ p: byId.get(i.id), qty: i.qty }))
+  if (!lines.length) { req.session.cart = []; return res.redirect('/cart') }
+  const itemsTotal = lines.reduce((s, l) => s + l.p.price * l.qty, 0)
+  const shipping = carrier.price
+  const token = crypto.randomBytes(16).toString('hex')
+
+  const conn = await db.getPool().getConnection()
+  let orderId
+  try {
+    await conn.beginTransaction()
+    const [r] = await conn.query(
+      `INSERT INTO orders (token,customer_name,customer_email,customer_phone,address_street,address_city,address_zip,note,
+        shipping_carrier,pickup_point_id,pickup_point_name,shipping_price,items_total,total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [token, form.name, form.email, form.phone, form.street, form.city, form.zip.replace(/\s+/g, ''), form.note,
+        form.carrier, carrier.pickup ? form.pickupId : '', carrier.pickup ? form.pickupName : '', shipping, itemsTotal, itemsTotal + shipping])
+    orderId = r.insertId
+    for (const l of lines) await conn.query('INSERT INTO order_items (order_id,product_id,name,price,qty) VALUES (?,?,?,?,?)', [orderId, l.p.id, l.p.name, l.p.price, l.qty])
+    await conn.commit()
+  } catch (e) { await conn.rollback(); throw e } finally { conn.release() }
+
   req.session.cart = []
-  res.render('order-success', { cart: [] })
+  res.redirect('/order/' + token)
 })
 
-function saveProducts() {
-  fs.writeFileSync(path.join(__dirname, 'data', 'products.json'), JSON.stringify(products, null, 2))
+async function loadOrder(where, val) {
+  const [[o]] = await db.getPool().query('SELECT * FROM orders WHERE ' + where + '=?', [val])
+  if (!o) return null
+  const [items] = await db.getPool().query('SELECT * FROM order_items WHERE order_id=? ORDER BY id', [o.id])
+  return { ...o, items }
 }
 
-app.get('/admin', (req, res) => {
-  res.render('admin', { products, cart: req.session.cart || [] })
+app.get('/order/:token', async (req, res) => {
+  if (!/^[a-f0-9]{32}$/.test(req.params.token)) return res.redirect('/')
+  const order = await loadOrder('token', req.params.token)
+  if (!order) return res.redirect('/')
+  let qr = null, spaydText = null
+  if (order.status === 'new') {
+    spaydText = spayd({ iban: SHOP_IBAN, amount: order.total, vs: String(order.id), recipient: SHOP_NAME, message: 'Objednavka ' + order.id })
+    qr = await QRCode.toDataURL(spaydText, { errorCorrectionLevel: 'M', margin: 2, width: 300 })
+  }
+  res.render('order', { order, qr, spaydText, iban: SHOP_IBAN.replace(/\s+/g, ''), carrier: CARRIERS[order.shipping_carrier], shopName: SHOP_NAME })
 })
 
-app.get('/admin/product/:id', (req, res) => {
-  const product = products.find(p => p.id === req.params.id)
+// ---------- admin ----------
+function requireAdmin(req, res, next) {
+  if (!ADMIN_PASSWORD) return res.status(503).send('Administrace je vypnutá: není nastavená proměnná ADMIN_PASSWORD.')
+  if (req.session.admin) return next()
+  res.redirect('/admin/login')
+}
+const safeEq = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(); const y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y) }
+
+app.get('/admin/login', (req, res) => res.render('admin-login', { error: null }))
+const attempts = new Map()
+app.post('/admin/login', (req, res) => {
+  const ip = req.ip, now = Date.now()
+  const a = (attempts.get(ip) || []).filter(t => now - t < 15 * 60 * 1000)
+  if (a.length >= 10) return res.status(429).render('admin-login', { error: 'Příliš mnoho pokusů, zkuste to za chvíli.' })
+  if (ADMIN_PASSWORD && safeEq(req.body.password || '', ADMIN_PASSWORD)) {
+    attempts.delete(ip)
+    return req.session.regenerate(err => {
+      if (err) throw err
+      req.session.admin = true
+      req.session.csrf = crypto.randomBytes(16).toString('hex')
+      req.session.save(() => res.redirect('/admin'))
+    })
+  }
+  a.push(now); attempts.set(ip, a)
+  res.status(401).render('admin-login', { error: 'Nesprávné heslo.' })
+})
+app.post('/admin/logout', (req, res) => req.session.destroy(() => res.redirect('/')))
+
+app.get('/admin', requireAdmin, async (req, res) => res.render('admin', { products: await db.listProducts() }))
+
+app.get('/admin/product/:id', requireAdmin, async (req, res) => {
+  const product = await db.getProduct(req.params.id)
   if (!product) return res.redirect('/admin')
-  res.render('admin-product', { product, cart: req.session.cart || [] })
+  res.render('admin-product', { product })
 })
 
-app.post('/admin/product/:id', upload.single('photo'), (req, res) => {
-  const product = products.find(p => p.id === req.params.id)
+app.post('/admin/product/:id', requireAdmin, upload.single('photo'), async (req, res) => {
+  if (!csrfOk(req)) { return res.status(403).send('Neplatný bezpečnostní token (CSRF).') }
+  const product = await db.getProduct(req.params.id)
   if (!product) return res.redirect('/admin')
-
-  if (req.file) product.image = '/uploads/' + req.file.filename
-  if (req.body.name) product.name = req.body.name
-  if (req.body.description) product.description = req.body.description
-  if (req.body.price) product.price = parseInt(req.body.price)
-  if (req.body.details) product.details = req.body.details.split('\n').filter(Boolean)
-
-  saveProducts()
+  const price = intOr(req.body.price, product.price)
+  const imageId = req.file ? await db.saveImage(req.file.mimetype, req.file.buffer) : null
+  await db.updateProduct(product.id, {
+    name: clip(req.body.name, 255) || product.name,
+    price: price > 0 ? price : product.price,
+    description: req.body.description ? String(req.body.description).slice(0, 5000) : product.description,
+    details: req.body.details ? String(req.body.details).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30) : product.details,
+    image: imageId ? '/media/' + imageId : product.image,
+  })
   res.redirect('/admin/product/' + product.id)
 })
 
-app.listen(PORT, () => console.log('Handmade Shop running on http://localhost:' + PORT))
+app.get('/admin/orders', requireAdmin, async (req, res) => {
+  const [orders] = await db.getPool().query('SELECT * FROM orders ORDER BY id DESC LIMIT 200')
+  res.render('admin-orders', { orders, carriers: CARRIERS })
+})
+
+app.get('/admin/order/:id', requireAdmin, async (req, res) => {
+  const order = await loadOrder('id', intOr(req.params.id, 0))
+  if (!order) return res.redirect('/admin/orders')
+  res.render('admin-order', { order, carrier: CARRIERS[order.shipping_carrier], apiOn: balikobot.enabled(), msg: req.query.msg || '' })
+})
+
+app.post('/admin/order/:id/status', requireAdmin, async (req, res) => {
+  const id = intOr(req.params.id, 0)
+  const st = String(req.body.status || '')
+  if (st === 'paid') await db.getPool().query("UPDATE orders SET status='paid', paid_at=NOW() WHERE id=? AND status='new'", [id])
+  else if (st === 'cancelled') await db.getPool().query("UPDATE orders SET status='cancelled' WHERE id=? AND status IN ('new','paid')", [id])
+  else if (st === 'shipped') await db.getPool().query("UPDATE orders SET status='shipped', shipped_at=NOW() WHERE id=? AND status='paid'", [id])
+  res.redirect('/admin/order/' + id)
+})
+
+app.post('/admin/order/:id/shipment', requireAdmin, async (req, res) => {
+  const id = intOr(req.params.id, 0)
+  const order = await loadOrder('id', id)
+  if (!order || order.status !== 'paid') return res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Zásilku lze vytvořit jen u zaplacené objednávky.'))
+  if (!balikobot.enabled()) return res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Balíkobot není nastavený – založte zásilku ručně.'))
+  if (order.package_id) return res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Zásilka už existuje.'))
+  try {
+    const r = await balikobot.createPackage(order)
+    await db.getPool().query("UPDATE orders SET package_id=?, tracking_url=?, label_url=?, status='shipped', shipped_at=NOW() WHERE id=?", [r.packageId, r.trackingUrl, r.labelUrl, id])
+    res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Zásilka vytvořena.'))
+  } catch (e) {
+    console.error(e.message)
+    res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent(e.message))
+  }
+})
+
+// chyby
+app.use((err, req, res, next) => {
+  console.error(err)
+  if (res.headersSent) return next(err)
+  res.status(500).send('Chyba serveru. Zkuste to prosím znovu.')
+})
+
+if (require.main === module) {
+  db.migrate().then(() => {
+    app.listen(PORT, () => console.log('Handmade Shop running on http://localhost:' + PORT))
+    if (!ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD není nastaveno – administrace je vypnutá.')
+    if (!process.env.SESSION_SECRET) console.warn('SESSION_SECRET není nastaveno – session se po restartu zneplatní.')
+  }).catch(e => { console.error('Start selhal:', e); process.exit(1) })
+}
+
+module.exports = { app }

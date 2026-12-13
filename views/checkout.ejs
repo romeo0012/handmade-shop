@@ -1,0 +1,88 @@
+<%- include('partials/header', { title: 'Objednávka | Handmade Shop', cart: cart }) %>
+
+<section class="contact">
+  <h1>Dokončení objednávky</h1>
+  <% if (error) { %><p class="form-error"><%= error %></p><% } %>
+
+  <table class="cart-table">
+    <tbody>
+      <% cart.forEach(function(i) { %>
+        <tr><td><%= i.name %> × <%= i.qty %></td><td style="text-align:right"><%= money(i.price * i.qty) %> Kč</td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+
+  <form action="/order" method="POST" class="contact-form" id="checkout-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Jméno a příjmení: <input type="text" name="name" value="<%= form.name || '' %>" required maxlength="120"></label>
+    <label>E-mail: <input type="email" name="email" value="<%= form.email || '' %>" required maxlength="200"></label>
+    <label>Telefon: <input type="tel" name="phone" value="<%= form.phone || '' %>" maxlength="40"></label>
+
+    <fieldset class="carrier-box">
+      <legend>Doprava</legend>
+      <% Object.keys(carriers).forEach(function(k) { const c = carriers[k]; %>
+        <label class="radio-row">
+          <input type="radio" name="carrier" value="<%= k %>" data-pickup="<%= c.pickup ? 1 : 0 %>" data-price="<%= c.price %>" <%= form.carrier === k ? 'checked' : '' %> required>
+          <span><%= c.label %> – <strong><%= money(c.price) %> Kč</strong></span>
+        </label>
+      <% }) %>
+    </fieldset>
+
+    <div id="pickup-box" hidden>
+      <label>Výdejní místo:
+        <% if (apiOn) { %>
+          <select id="pickup-select" name="pickup_id"><option value="">Načítám…</option></select>
+        <% } else { %>
+          <input type="text" name="pickup_id" id="pickup-id" value="<%= form.pickupId || '' %>" placeholder="ID výdejního místa" maxlength="64">
+        <% } %>
+      </label>
+      <input type="hidden" name="pickup_name" id="pickup-name" value="<%= form.pickupName || '' %>">
+      <% if (!apiOn) { %><label>Název / adresa výdejního místa: <input type="text" id="pickup-name-free" maxlength="200" value="<%= form.pickupName || '' %>"></label><% } %>
+    </div>
+
+    <div id="address-box" hidden>
+      <label>Ulice a č.p.: <input type="text" name="street" value="<%= form.street || '' %>" maxlength="160"></label>
+      <label>Město: <input type="text" name="city" value="<%= form.city || '' %>" maxlength="100"></label>
+      <label>PSČ: <input type="text" name="zip" value="<%= form.zip || '' %>" maxlength="12" pattern="\d{3} ?\d{2}"></label>
+    </div>
+
+    <label>Poznámka: <textarea name="note" rows="3" maxlength="1000"><%= form.note || '' %></textarea></label>
+
+    <p class="checkout-total">Zboží: <%= money(total) %> Kč · Celkem s dopravou: <strong id="grand"><%= money(total) %> Kč</strong></p>
+    <button type="submit" class="btn">Objednat a zaplatit QR kódem</button>
+  </form>
+</section>
+
+<script>
+(function () {
+  var items = <%= total %>, apiOn = <%= apiOn ? 'true' : 'false' %>;
+  var form = document.getElementById('checkout-form');
+  var pickupBox = document.getElementById('pickup-box'), addrBox = document.getElementById('address-box');
+  var sel = document.getElementById('pickup-select'), nameH = document.getElementById('pickup-name'), nameFree = document.getElementById('pickup-name-free');
+  function fmt(n) { return n.toLocaleString('cs-CZ') + ' Kč'; }
+  function update() {
+    var r = form.querySelector('input[name=carrier]:checked');
+    var pickup = r && r.dataset.pickup === '1';
+    pickupBox.hidden = !pickup; addrBox.hidden = !r || pickup;
+    document.getElementById('grand').textContent = fmt(items + (r ? Number(r.dataset.price) : 0));
+    if (pickup && apiOn && sel) {
+      sel.innerHTML = '<option value="">Načítám…</option>';
+      fetch('/api/branches/' + r.value).then(function (x) { return x.json(); }).then(function (list) {
+        sel.innerHTML = '<option value="">– vyberte –</option>';
+        (Array.isArray(list) ? list : []).forEach(function (b) {
+          var o = document.createElement('option'); o.value = b.id;
+          o.textContent = [b.name, b.street, b.city].filter(Boolean).join(', '); sel.appendChild(o);
+        });
+      }).catch(function () { sel.innerHTML = '<option value="">Seznam se nepodařilo načíst</option>'; });
+    }
+  }
+  form.addEventListener('change', function (e) {
+    if (e.target.name === 'carrier') update();
+    if (e.target === sel) nameH.value = sel.options[sel.selectedIndex].textContent;
+  });
+  if (nameFree) nameFree.addEventListener('input', function () { nameH.value = nameFree.value; });
+  update();
+})();
+</script>
+
+<%- include('partials/footer') %>

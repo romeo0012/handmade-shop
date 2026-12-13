@@ -11,7 +11,7 @@
     <% bags.forEach(function(p) { %>
       <a href="/product/<%= p.id %>" class="product-card">
         <div class="product-img">
-          <% if (p.image && p.image.startsWith('/uploads/')) { %>
+          <% if (p.image && /^\/(media|uploads)\//.test(p.image)) { %>
             <img src="<%= p.image %>" alt="<%= p.name %>" class="card-photo">
           <% } else { %>
             <div class="placeholder-img"><%= p.name.charAt(0) %></div>
@@ -33,7 +33,7 @@
     <% knits.forEach(function(p) { %>
       <a href="/product/<%= p.id %>" class="product-card">
         <div class="product-img">
-          <% if (p.image && p.image.startsWith('/uploads/')) { %>
+          <% if (p.image && /^\/(media|uploads)\//.test(p.image)) { %>
             <img src="<%= p.image %>" alt="<%= p.name %>" class="card-photo">
           <% } else { %>
             <div class="placeholder-img"><%= p.name.charAt(0) %></div>

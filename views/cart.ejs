@@ -25,6 +25,7 @@
           <td><%= item.price.toLocaleString() %> Kč</td>
           <td>
             <form action="/cart/update" method="POST" class="qty-form">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
               <input type="hidden" name="id" value="<%= item.id %>">
               <input type="number" name="qty" value="<%= item.qty %>" min="0" max="10" onchange="this.form.submit()">
             </form>
@@ -32,6 +33,7 @@
           <td><strong><%= (item.price * item.qty).toLocaleString() %> Kč</strong></td>
           <td>
             <form action="/cart/remove" method="POST">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
               <input type="hidden" name="id" value="<%= item.id %>">
               <button type="submit" class="btn-remove">Odstranit</button>
             </form>
@@ -50,7 +52,7 @@
 
   <div class="cart-actions">
     <a href="/" class="btn btn-secondary">Pokračovat v nákupu</a>
-    <a href="/contact" class="btn">Odeslat poptávku</a>
+    <a href="/checkout" class="btn">Pokračovat k objednávce</a>
   </div>
 <% } %>
 

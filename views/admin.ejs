@@ -2,6 +2,8 @@
 
 <section class="admin">
   <h1>Správa produktů</h1>
+  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a></p>
+  <form action="/admin/logout" method="POST" style="margin-bottom:12px"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-sm btn-secondary">Odhlásit</button></form>
   <table class="admin-table">
     <thead>
       <tr>
@@ -16,7 +18,7 @@
       <% products.forEach(function(p) { %>
         <tr>
           <td>
-            <% if (p.image && p.image.startsWith('/uploads/')) { %>
+            <% if (p.image && /^\/(media|uploads)\//.test(p.image)) { %>
               <img src="<%= p.image %>" class="admin-thumb">
             <% } else { %>
               <div class="admin-thumb placeholder"><%= p.name.charAt(0) %></div>

@@ -10,7 +10,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --chown=node:node . .
 
-# aplikace zapisuje produkty a nahrané fotky
+# data (produkty, fotky, objednávky, session) jsou v MariaDB; adresář data/ slouží jen k úvodnímu naplnění
 RUN mkdir -p /app/public/uploads /app/data \
     && chown -R node:node /app/public/uploads /app/data
 

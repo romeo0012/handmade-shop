@@ -1,0 +1,26 @@
+<%- include('partials/header', { title: 'Objednávky | Admin', cart: cart }) %>
+
+<section class="admin">
+  <h1>Objednávky</h1>
+  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a></p>
+  <table class="admin-table">
+    <thead><tr><th>Č. (VS)</th><th>Datum</th><th>Zákazník</th><th>Doprava</th><th>Celkem</th><th>Stav</th><th></th></tr></thead>
+    <tbody>
+      <% const st = { new: 'Čeká na platbu', paid: 'Zaplaceno', shipped: 'Odesláno', cancelled: 'Zrušeno' }; %>
+      <% orders.forEach(function(o) { %>
+        <tr>
+          <td><%= o.id %></td>
+          <td><%= new Date(o.created_at).toLocaleString('cs-CZ') %></td>
+          <td><%= o.customer_name %></td>
+          <td><%= carriers[o.shipping_carrier] ? carriers[o.shipping_carrier].label : o.shipping_carrier %></td>
+          <td><%= money(o.total) %> Kč</td>
+          <td><span class="status status-<%= o.status %>"><%= st[o.status] %></span></td>
+          <td><a href="/admin/order/<%= o.id %>" class="btn btn-sm">Detail</a></td>
+        </tr>
+      <% }) %>
+      <% if (!orders.length) { %><tr><td colspan="7">Zatím žádné objednávky.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

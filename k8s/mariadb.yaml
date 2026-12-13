@@ -1,0 +1,34 @@
+# MariaDB pro Handmade Shop (DR site: bez StorageClass, data na hostPath uzlu s bc-role=app).
+# Secret shop-db (klíče MARIADB_ROOT_PASSWORD, MARIADB_PASSWORD) se vytváří mimo git.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mariadb, namespace: shoping, labels: { app: mariadb } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: mariadb } }
+  template:
+    metadata: { labels: { app: mariadb } }
+    spec:
+      nodeSelector: { bc-role: app }
+      containers:
+        - name: mariadb
+          image: mariadb:11.4
+          args: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--max-allowed-packet=16M"]
+          env:
+            - { name: MARIADB_DATABASE, value: shop }
+            - { name: MARIADB_USER, value: shop }
+            - { name: MARIADB_ROOT_PASSWORD, valueFrom: { secretKeyRef: { name: shop-db, key: MARIADB_ROOT_PASSWORD } } }
+            - { name: MARIADB_PASSWORD, valueFrom: { secretKeyRef: { name: shop-db, key: MARIADB_PASSWORD } } }
+          ports: [ { containerPort: 3306 } ]
+          readinessProbe: { exec: { command: ["healthcheck.sh", "--connect", "--innodb_initialized"] }, initialDelaySeconds: 10, periodSeconds: 5 }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+          volumeMounts: [ { name: data, mountPath: /var/lib/mysql } ]
+      volumes:
+        - name: data
+          hostPath: { path: /var/lib/shop-mariadb, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mariadb, namespace: shoping, labels: { app: mariadb } }
+spec: { selector: { app: mariadb }, ports: [ { port: 3306, targetPort: 3306 } ] }

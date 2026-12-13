@@ -2,7 +2,7 @@
 
 <div class="product-detail">
   <div class="detail-img">
-    <% if (product.image && product.image.startsWith('/uploads/')) { %>
+    <% if (product.image && /^\/(media|uploads)\//.test(product.image)) { %>
       <img src="<%= product.image %>" alt="<%= product.name %>" class="detail-photo">
     <% } else { %>
       <div class="placeholder-img placeholder-lg"><%= product.name.charAt(0) %></div>
@@ -21,6 +21,7 @@
     </ul>
 
     <form action="/cart/add" method="POST" class="add-to-cart-form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input type="hidden" name="id" value="<%= product.id %>">
       <label>
         Počet kusů:

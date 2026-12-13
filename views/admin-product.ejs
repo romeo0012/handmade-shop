@@ -3,10 +3,10 @@
 <section class="admin">
   <h1>Upravit produkt</h1>
 
-  <form action="/admin/product/<%= product.id %>" method="POST" enctype="multipart/form-data" class="admin-form">
+  <form action="/admin/product/<%= product.id %>?_csrf=<%= csrf %>" method="POST" enctype="multipart/form-data" class="admin-form">
     <div class="admin-photo">
       <p><strong>Aktuální foto:</strong></p>
-      <% if (product.image && product.image.startsWith('/uploads/')) { %>
+      <% if (product.image && /^\/(media|uploads)\//.test(product.image)) { %>
         <img src="<%= product.image %>" class="admin-photo-preview">
       <% } else { %>
         <div class="placeholder-img"><%= product.name.charAt(0) %></div>

@@ -1,0 +1,35 @@
+<%- include('partials/header', { title: 'Objednávka č. ' + order.id + ' | Handmade Shop', cart: cart }) %>
+
+<section class="order-success">
+  <h1>Objednávka č. <%= order.id %></h1>
+  <% if (order.status === 'new') { %>
+    <p>Děkujeme! Zbývá zaplatit – naskenujte QR kód ve své bankovní aplikaci.</p>
+    <img src="<%= qr %>" alt="QR platba" width="300" height="300" class="qr">
+    <table class="cart-table pay-table">
+      <tr><td>Částka</td><td><strong><%= money(order.total) %> Kč</strong></td></tr>
+      <tr><td>Číslo účtu (IBAN)</td><td><%= iban %></td></tr>
+      <tr><td>Variabilní symbol</td><td><%= order.id %></td></tr>
+      <tr><td>Příjemce</td><td><%= shopName %></td></tr>
+    </table>
+    <p class="muted">Po připsání platby objednávku odešleme. Tuto stránku si uložte – stav objednávky na ní uvidíte.</p>
+  <% } else if (order.status === 'paid') { %>
+    <p>Platba přijata, objednávku připravujeme k odeslání.</p>
+  <% } else if (order.status === 'shipped') { %>
+    <p>Objednávka byla odeslána.<% if (order.tracking_url) { %> <a href="<%= order.tracking_url %>" rel="noopener">Sledovat zásilku</a><% } %></p>
+  <% } else { %>
+    <p>Objednávka byla zrušena.</p>
+  <% } %>
+
+  <table class="cart-table">
+    <tbody>
+      <% order.items.forEach(function(i) { %>
+        <tr><td><%= i.name %> × <%= i.qty %></td><td style="text-align:right"><%= money(i.price * i.qty) %> Kč</td></tr>
+      <% }) %>
+      <tr><td><%= carrier ? carrier.label : order.shipping_carrier %><% if (order.pickup_point_name) { %> (<%= order.pickup_point_name %>)<% } %></td><td style="text-align:right"><%= money(order.shipping_price) %> Kč</td></tr>
+    </tbody>
+    <tfoot><tr><td><strong>Celkem</strong></td><td style="text-align:right"><strong><%= money(order.total) %> Kč</strong></td></tr></tfoot>
+  </table>
+  <a href="/" class="btn">Zpět na hlavní stránku</a>
+</section>
+
+<%- include('partials/footer') %>
