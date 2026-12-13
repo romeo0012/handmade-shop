@@ -75,6 +75,12 @@ const SCHEMA = [
     data MEDIUMBLOB NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS settings (
+    k VARCHAR(64) NOT NULL PRIMARY KEY,
+    v TEXT NOT NULL,
+    updated_by VARCHAR(255) NOT NULL DEFAULT '',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS sessions (
     sid VARCHAR(128) NOT NULL PRIMARY KEY,
     data MEDIUMTEXT NOT NULL,
@@ -142,4 +148,14 @@ async function getImage(id) {
   return rows[0] || null
 }
 
-module.exports = { saveImage, getImage, getPool, migrate, listProducts, getProduct, getProducts, updateProduct, SCHEMA }
+async function getSettings() {
+  const [rows] = await getPool().query('SELECT k, v FROM settings')
+  return Object.fromEntries(rows.map(r => [r.k, r.v]))
+}
+async function saveSettings(obj, by) {
+  for (const [k, v] of Object.entries(obj)) {
+    await getPool().query('INSERT INTO settings (k,v,updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)', [k, String(v), by || ''])
+  }
+}
+
+module.exports = { getSettings, saveSettings, saveImage, getImage, getPool, migrate, listProducts, getProduct, getProducts, updateProduct, SCHEMA }

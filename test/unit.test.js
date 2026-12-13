@@ -57,8 +57,9 @@ test('šablony se vykreslí', async () => {
   const cases = [
     ['checkout', { total: 200, carriers, apiOn: false, error: 'Chyba <b>', form: {} }],
     ['cart', { total: 200 }],
-    ['order', { order, qr: 'data:image/png;base64,AA', spaydText: 'x', iban: 'CZ65', carrier: carriers.zasilkovna, shopName: 'S' }],
-    ['admin-login', { error: null }],
+    ['order', { order, qr: 'data:image/png;base64,AA', spaydText: 'x', iban: 'CZ65', carrier: carriers.zasilkovna, shopName: 'S', payNote: 'Poznámka' }],
+    ['admin-login', { error: null, oidcOn: true, localOn: true }],
+    ['admin-settings', { cfg: { name: 'S', iban: 'CZ70', payNote: '', carriers }, saved: true, error: 'e', apiOn: false, who: 'u' }],
     ['admin-orders', { orders: [{ ...order, status: 'paid' }], carriers }],
     ['admin-order', { order, carrier: carriers.zasilkovna, apiOn: true, msg: 'm' }],
   ]

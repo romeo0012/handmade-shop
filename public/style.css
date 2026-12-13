@@ -105,3 +105,4 @@ footer { text-align: center; padding: 24px 20px; color: #aaa; font-size: 0.8rem;
 .status-new { background: #fff3cd; color: #7a5b00; } .status-paid { background: #d9f2e1; color: #145a2a; }
 .status-shipped { background: #d6e8ff; color: #0b3d80; } .status-cancelled { background: #f3d9d7; color: #7a1c14; }
 .admin-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.form-ok { background: #e3f4e8; color: #145a2a; padding: 10px 14px; border-radius: 4px; margin-bottom: 16px; }

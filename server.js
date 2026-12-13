@@ -11,13 +11,28 @@ const { MariaStore } = require('./lib/session-store')
 const { spayd, ibanValid } = require('./lib/spayd')
 const balikobot = require('./lib/balikobot')
 const events = require('./lib/events')
+const oidc = require('./lib/oidc')
 
 const PORT = process.env.PORT || 3001
-const SHOP_IBAN = process.env.SHOP_IBAN || ''
-const SHOP_NAME = process.env.SHOP_NAME || 'Handmade Shop'
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || ''
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')
-const CARRIERS = balikobot.CARRIERS
+const CARRIER_KEYS = Object.keys(balikobot.CARRIERS)
+
+// nastavení obchodu: hodnoty z databáze (admin → Nastavení), jinak proměnné prostředí / výchozí
+async function loadConfig() {
+  const st = await db.getSettings().catch(() => ({}))
+  const carriers = {}
+  for (const k of CARRIER_KEYS) {
+    const price = parseInt(st['price_' + k], 10)
+    carriers[k] = { ...balikobot.CARRIERS[k], price: Number.isFinite(price) && price >= 0 ? price : balikobot.CARRIERS[k].price }
+  }
+  return {
+    iban: (st.iban || process.env.SHOP_IBAN || '').replace(/\s+/g, '').toUpperCase(),
+    name: st.shop_name || process.env.SHOP_NAME || 'Handmade Shop',
+    payNote: st.pay_note || '',
+    carriers,
+  }
+}
 
 const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' }
 const upload = multer({
@@ -119,15 +134,16 @@ app.get('/cart', (req, res) => res.render('cart', { total: cartTotal(req.session
 app.get('/contact', (req, res) => res.render('contact'))
 
 // ---------- objednávka ----------
-app.get('/checkout', (req, res) => {
+app.get('/checkout', async (req, res) => {
   const cart = req.session.cart || []
   if (!cart.length) return res.redirect('/cart')
-  res.render('checkout', { total: cartTotal(cart), carriers: CARRIERS, apiOn: balikobot.enabled(), error: null, form: {} })
+  const cfg = await loadConfig()
+  res.render('checkout', { total: cartTotal(cart), carriers: cfg.carriers, apiOn: balikobot.enabled(), error: null, form: {} })
 })
 
 // výdejní místa přepravce (jen když je zapnutý Balíkobot)
 app.get('/api/branches/:carrier', async (req, res) => {
-  if (!balikobot.enabled() || !CARRIERS[req.params.carrier]) return res.json([])
+  if (!balikobot.enabled() || !balikobot.CARRIERS[req.params.carrier]) return res.json([])
   try { res.json(await balikobot.branches(req.params.carrier)) } catch (e) { console.error(e.message); res.status(502).json({ error: 'Seznam výdejních míst se nepodařilo načíst' }) }
 })
 
@@ -143,13 +159,15 @@ app.post('/order', async (req, res) => {
     carrier: clip(b.carrier, 32), pickupId: clip(b.pickup_id, 64), pickupName: clip(b.pickup_name, 200),
   }
   const total = cartTotal(cart)
+  const cfg = await loadConfig()
+  const CARRIERS = cfg.carriers
   const fail = msg => res.status(400).render('checkout', { total, carriers: CARRIERS, apiOn: balikobot.enabled(), error: msg, form })
   const carrier = CARRIERS[form.carrier]
   if (!form.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) return fail('Vyplňte jméno a platný e-mail.')
   if (!carrier) return fail('Vyberte způsob dopravy.')
   if (carrier.pickup && !form.pickupId) return fail('Vyberte výdejní místo.')
   if (!carrier.pickup && (!form.street || !form.city || !/^\d{3} ?\d{2}$/.test(form.zip))) return fail('Vyplňte doručovací adresu (ulice, město, PSČ).')
-  if (!SHOP_IBAN || !ibanValid(SHOP_IBAN)) return fail('Obchod nemá nastavený platný účet pro platbu – kontaktujte nás.')
+  if (!cfg.iban || !ibanValid(cfg.iban)) return fail('Obchod nemá nastavený platný účet pro platbu – kontaktujte nás.')
 
   // ceny vždy z databáze, ne ze session
   const fresh = await db.getProducts(cart.map(i => i.id))
@@ -190,42 +208,116 @@ app.get('/order/:token', async (req, res) => {
   if (!/^[a-f0-9]{32}$/.test(req.params.token)) return res.redirect('/')
   const order = await loadOrder('token', req.params.token)
   if (!order) return res.redirect('/')
+  const cfg = await loadConfig()
   let qr = null, spaydText = null
   if (order.status === 'new') {
-    spaydText = spayd({ iban: SHOP_IBAN, amount: order.total, vs: String(order.id), recipient: SHOP_NAME, message: 'Objednavka ' + order.id })
+    spaydText = spayd({ iban: cfg.iban, amount: order.total, vs: String(order.id), recipient: cfg.name, message: 'Objednavka ' + order.id })
     qr = await QRCode.toDataURL(spaydText, { errorCorrectionLevel: 'M', margin: 2, width: 300 })
   }
-  res.render('order', { order, qr, spaydText, iban: SHOP_IBAN.replace(/\s+/g, ''), carrier: CARRIERS[order.shipping_carrier], shopName: SHOP_NAME })
+  res.render('order', { order, qr, spaydText, iban: cfg.iban, carrier: cfg.carriers[order.shipping_carrier], shopName: cfg.name, payNote: cfg.payNote })
 })
 
 // ---------- admin ----------
+// Přihlášení: Keycloak (OIDC, role shop-admin); místní heslo ADMIN_PASSWORD jen když OIDC není nastavené nebo je ADMIN_LOCAL_LOGIN=1
+const LOCAL_LOGIN = !!ADMIN_PASSWORD && (!oidc.configured() || process.env.ADMIN_LOCAL_LOGIN === '1')
 function requireAdmin(req, res, next) {
-  if (!ADMIN_PASSWORD) return res.status(503).send('Administrace je vypnutá: není nastavená proměnná ADMIN_PASSWORD.')
+  if (!oidc.configured() && !LOCAL_LOGIN) return res.status(503).send('Administrace je vypnutá: není nastavené přihlášení přes Keycloak (OIDC_*) ani ADMIN_PASSWORD.')
   if (req.session.admin) return next()
   res.redirect('/admin/login')
 }
 const safeEq = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(); const y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y) }
+const baseUrl = req => (process.env.PUBLIC_URL || (req.protocol + '://' + req.get('host'))).replace(/\/+$/, '')
+const adminName = req => (req.session.admin && req.session.admin.user) || 'admin'
 
-app.get('/admin/login', (req, res) => res.render('admin-login', { error: null }))
+app.get('/admin/login', async (req, res) => {
+  if (oidc.configured()) {
+    if (req.query.local === '1' && LOCAL_LOGIN) return res.render('admin-login', { error: null, oidcOn: true, localOn: true })
+    if (req.query.error) return res.status(403).render('admin-login', { error: String(req.query.error).slice(0, 200), oidcOn: true, localOn: LOCAL_LOGIN })
+    return res.render('admin-login', { error: null, oidcOn: true, localOn: LOCAL_LOGIN })
+  }
+  res.render('admin-login', { error: null, oidcOn: false, localOn: LOCAL_LOGIN })
+})
+
+// zahájení přihlášení v Keycloaku (POST kvůli CSRF)
+app.post('/admin/login/keycloak', async (req, res) => {
+  if (!oidc.configured()) return res.redirect('/admin/login')
+  const login = oidc.newLogin()
+  req.session.oidc = login
+  try { res.redirect(await oidc.authUrl(login, baseUrl(req) + '/admin/callback')) }
+  catch (e) { console.error('OIDC: ' + e.message); res.redirect('/admin/login?error=' + encodeURIComponent('Keycloak není dostupný.')) }
+})
+
+app.get('/admin/callback', async (req, res) => {
+  const login = req.session.oidc; delete req.session.oidc
+  const fail = msg => res.redirect('/admin/login?error=' + encodeURIComponent(msg))
+  if (!login || !req.query.code || !req.query.state || req.query.state !== login.state) return fail('Přihlášení se nezdařilo (neplatný stav). Zkuste to znovu.')
+  try {
+    const id = await oidc.finish({ code: String(req.query.code), login, redirectUri: baseUrl(req) + '/admin/callback' })
+    if (!oidc.isAdmin(id)) { events.emit('admin_login_denied', { user: id.user }); return fail('Účet ' + id.user + ' nemá roli ' + oidc.ADMIN_ROLE + '.') }
+    const cart = req.session.cart
+    req.session.regenerate(err => {
+      if (err) return fail('Chyba session.')
+      req.session.admin = { user: id.user, email: id.email, oidc: true }
+      req.session.cart = cart
+      req.session.csrf = crypto.randomBytes(16).toString('hex')
+      events.emit('admin_login', { user: id.user })
+      req.session.save(() => res.redirect('/admin'))
+    })
+  } catch (e) { console.error('OIDC: ' + e.message); fail('Přihlášení se nezdařilo: ' + e.message) }
+})
+
 const attempts = new Map()
 app.post('/admin/login', (req, res) => {
+  if (!LOCAL_LOGIN) return res.redirect('/admin/login')
   const ip = req.ip, now = Date.now()
   const a = (attempts.get(ip) || []).filter(t => now - t < 15 * 60 * 1000)
-  if (a.length >= 10) return res.status(429).render('admin-login', { error: 'Příliš mnoho pokusů, zkuste to za chvíli.' })
-  if (ADMIN_PASSWORD && safeEq(req.body.password || '', ADMIN_PASSWORD)) {
+  const view = e => ({ error: e, oidcOn: oidc.configured(), localOn: true })
+  if (a.length >= 10) return res.status(429).render('admin-login', view('Příliš mnoho pokusů, zkuste to za chvíli.'))
+  if (safeEq(req.body.password || '', ADMIN_PASSWORD)) {
     attempts.delete(ip)
     return req.session.regenerate(err => {
       if (err) throw err
-      req.session.admin = true
+      req.session.admin = { user: 'admin (místní heslo)', local: true }
       req.session.csrf = crypto.randomBytes(16).toString('hex')
+      events.emit('admin_login', { user: 'local' })
       req.session.save(() => res.redirect('/admin'))
     })
   }
   a.push(now); attempts.set(ip, a)
   events.emit('admin_login_failed', { ip })
-  res.status(401).render('admin-login', { error: 'Nesprávné heslo.' })
+  res.status(401).render('admin-login', view('Nesprávné heslo.'))
 })
-app.post('/admin/logout', (req, res) => req.session.destroy(() => res.redirect('/')))
+
+app.post('/admin/logout', async (req, res) => {
+  const viaKc = req.session.admin && req.session.admin.oidc && oidc.configured()
+  req.session.destroy(async () => {
+    if (viaKc) { try { return res.redirect(await oidc.logoutUrl(baseUrl(req) + '/')) } catch {} }
+    res.redirect('/')
+  })
+})
+
+// nastavení obchodu (IBAN, název, ceny dopravy, poznámka k platbě)
+app.get('/admin/settings', requireAdmin, async (req, res) => {
+  const cfg = await loadConfig()
+  res.render('admin-settings', { cfg, saved: req.query.saved === '1', error: req.query.error || '', apiOn: balikobot.enabled(), who: adminName(req) })
+})
+app.post('/admin/settings', requireAdmin, async (req, res) => {
+  const b = req.body
+  const iban = String(b.iban || '').replace(/\s+/g, '').toUpperCase()
+  const back = msg => res.redirect('/admin/settings?error=' + encodeURIComponent(msg))
+  if (!iban || !ibanValid(iban)) return back('Neplatný IBAN (zkontrolujte kontrolní číslice).')
+  const name = clip(b.shop_name, 100)
+  if (!name) return back('Vyplňte název obchodu.')
+  const upd = { iban, shop_name: name, pay_note: clip(b.pay_note, 500) }
+  for (const k of CARRIER_KEYS) {
+    const p = parseInt(b['price_' + k], 10)
+    if (!Number.isFinite(p) || p < 0 || p > 5000) return back('Cena dopravy musí být číslo 0 až 5000 Kč.')
+    upd['price_' + k] = p
+  }
+  await db.saveSettings(upd, adminName(req))
+  events.emit('settings_changed', { user: adminName(req), keys: Object.keys(upd).join(',') })
+  res.redirect('/admin/settings?saved=1')
+})
 
 app.get('/admin', requireAdmin, async (req, res) => res.render('admin', { products: await db.listProducts() }))
 
@@ -253,13 +345,13 @@ app.post('/admin/product/:id', requireAdmin, upload.single('photo'), async (req,
 
 app.get('/admin/orders', requireAdmin, async (req, res) => {
   const [orders] = await db.getPool().query('SELECT * FROM orders ORDER BY id DESC LIMIT 200')
-  res.render('admin-orders', { orders, carriers: CARRIERS })
+  res.render('admin-orders', { orders, carriers: (await loadConfig()).carriers })
 })
 
 app.get('/admin/order/:id', requireAdmin, async (req, res) => {
   const order = await loadOrder('id', intOr(req.params.id, 0))
   if (!order) return res.redirect('/admin/orders')
-  res.render('admin-order', { order, carrier: CARRIERS[order.shipping_carrier], apiOn: balikobot.enabled(), msg: req.query.msg || '' })
+  res.render('admin-order', { order, carrier: (await loadConfig()).carriers[order.shipping_carrier], apiOn: balikobot.enabled(), msg: req.query.msg || '' })
 })
 
 app.post('/admin/order/:id/status', requireAdmin, async (req, res) => {

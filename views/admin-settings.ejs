@@ -1,0 +1,25 @@
+<%- include('partials/header', { title: 'Nastavení | Admin', cart: cart }) %>
+
+<section class="admin">
+  <h1>Nastavení obchodu</h1>
+  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a> · Přihlášen: <%= who %></p>
+  <% if (saved) { %><p class="form-ok">Uloženo.</p><% } %>
+  <% if (error) { %><p class="form-error"><%= error %></p><% } %>
+
+  <form action="/admin/settings" method="POST" class="admin-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Název obchodu (příjemce platby): <input type="text" name="shop_name" value="<%= cfg.name %>" maxlength="100" required></label>
+    <label>IBAN pro QR platbu: <input type="text" name="iban" value="<%= cfg.iban %>" placeholder="CZ70 5500 0000 0068 8498 3002" maxlength="40" required></label>
+    <label>Poznámka na stránce platby (nepovinné): <textarea name="pay_note" rows="3" maxlength="500"><%= cfg.payNote %></textarea></label>
+
+    <h2 style="font-size:1.1rem">Ceny dopravy (Kč)</h2>
+    <% Object.keys(cfg.carriers).forEach(function(k) { %>
+      <label><%= cfg.carriers[k].label %>: <input type="number" name="price_<%= k %>" value="<%= cfg.carriers[k].price %>" min="0" max="5000" required></label>
+    <% }) %>
+
+    <p class="muted">Balíkobot: <%= apiOn ? 'zapnutý (klíče jsou v Secretu shop-db)' : 'vypnutý – zásilky se zakládají ručně' %>.</p>
+    <button type="submit" class="btn">Uložit nastavení</button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>

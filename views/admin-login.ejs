@@ -3,11 +3,19 @@
 <section class="contact">
   <h1>Přihlášení do administrace</h1>
   <% if (error) { %><p class="form-error"><%= error %></p><% } %>
-  <form action="/admin/login" method="POST" class="contact-form">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label>Heslo: <input type="password" name="password" required autofocus></label>
-    <button type="submit" class="btn">Přihlásit</button>
-  </form>
+  <% if (oidcOn) { %>
+    <form action="/admin/login/keycloak" method="POST" class="contact-form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button type="submit" class="btn">Přihlásit přes Keycloak</button>
+    </form>
+  <% } %>
+  <% if (localOn) { %>
+    <form action="/admin/login" method="POST" class="contact-form" style="margin-top:24px">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Nouzové heslo: <input type="password" name="password" required></label>
+      <button type="submit" class="btn btn-secondary">Přihlásit heslem</button>
+    </form>
+  <% } %>
 </section>
 
 <%- include('partials/footer') %>

@@ -11,6 +11,7 @@
       <tr><td>Variabilní symbol</td><td><%= order.id %></td></tr>
       <tr><td>Příjemce</td><td><%= shopName %></td></tr>
     </table>
+    <% if (payNote) { %><p><%= payNote %></p><% } %>
     <p class="muted">Po připsání platby objednávku odešleme. Tuto stránku si uložte – stav objednávky na ní uvidíte.</p>
   <% } else if (order.status === 'paid') { %>
     <p>Platba přijata, objednávku připravujeme k odeslání.</p>

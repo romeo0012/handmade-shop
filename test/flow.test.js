@@ -9,6 +9,7 @@ process.env.ADMIN_PASSWORD = 'tajne-heslo'
 process.env.SESSION_SECRET = 'x'.repeat(32)
 delete process.env.BALIKOBOT_USER; delete process.env.BALIKOBOT_KEY
 
+const settingsStore = {}; let settingsBy = ''
 const sessions = new Map(); const orders = []; const items = []
 const products = [{ id: 'bag-01', name: 'Kabelka', category: 'bag', price: 1890, image: '', description: 'd', details: ['a'], featured: false }]
 const pool = {
@@ -44,6 +45,7 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   getPool: () => pool, migrate: async () => {},
   listProducts: async () => products, getProduct: async id => products.find(p => p.id === id) || null,
   getProducts: async ids => products.filter(p => ids.includes(p.id)), updateProduct: async () => {},
+  getSettings: async () => settingsStore, saveSettings: async (o, by) => { Object.assign(settingsStore, o); settingsBy = by },
   saveImage: async () => 7, getImage: async id => id === 7 ? { mime: 'image/png', data: Buffer.from([137, 80, 78, 71]) } : null,
 } }
 const { app } = require('../server')
@@ -90,6 +92,19 @@ test('tok objednávky a administrace', async () => {
     r = await c('POST', '/admin/order/100001/status', { status: 'paid' }); assert.strictEqual(r.status, 403)
     r = await c('POST', '/admin/order/100001/status', { _csrf: t2, status: 'paid' }); assert.strictEqual(r.status, 302)
     assert.strictEqual(orders[0].status, 'paid')
+    r = await c('GET', '/admin/settings'); assert.ok(r.text.includes('name="iban"'))
+    r = await c('POST', '/admin/settings', { _csrf: t2, shop_name: 'Dílna', iban: 'CZ00 0000', price_ppl: '99' }); assert.match(r.loc, /error=/)
+    const ok = { _csrf: t2, shop_name: 'Dílna', iban: 'cz70 5500 0000 0068 8498 3002', price_zasilkovna: '50', price_balikovna: '60', price_ppl: '99', price_dpd: '120', pay_note: 'Díky' }
+    r = await c('POST', '/admin/settings', ok); assert.strictEqual(r.loc, '/admin/settings?saved=1')
+    assert.strictEqual(settingsStore.iban, 'CZ7055000000006884983002'); assert.strictEqual(settingsStore.price_ppl, 99); assert.strictEqual(settingsBy, 'admin (místní heslo)')
+    r = await c('POST', '/admin/settings', { ...ok, _csrf: 'x' }); assert.strictEqual(r.status, 403)
+    // nový IBAN a ceny se projeví v pokladně
+    const c2 = client(base); let q = await c2('GET', '/product/bag-01'); const t3 = csrfOf(q.text)
+    await c2('POST', '/cart/add', { id: 'bag-01', qty: '1', _csrf: t3 })
+    q = await c2('GET', '/checkout'); assert.ok(q.text.includes('99 Kč'))
+    q = await c2('POST', '/order', { _csrf: t3, name: 'B', email: 'b@x.cz', carrier: 'ppl', street: 'U 1', city: 'Praha', zip: '11000' })
+    q = await c2('GET', q.loc); assert.ok(q.text.includes('CZ7055000000006884983002') && q.text.includes('Díky') && q.text.includes('Dílna'))
+    assert.strictEqual(orders[1].total, 1890 + 99)
     r = await c('POST', '/admin/order/100001/shipment', { _csrf: t2 }); assert.ok(r.loc.includes('Balíkobot'.replace('í', '%C3%AD')) || r.loc.includes('msg='))
   } finally { server.close() }
 })
