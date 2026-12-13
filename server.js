@@ -10,6 +10,7 @@ const db = require('./db')
 const { MariaStore } = require('./lib/session-store')
 const { spayd, ibanValid } = require('./lib/spayd')
 const balikobot = require('./lib/balikobot')
+const events = require('./lib/events')
 
 const PORT = process.env.PORT || 3001
 const SHOP_IBAN = process.env.SHOP_IBAN || ''
@@ -174,6 +175,7 @@ app.post('/order', async (req, res) => {
   } catch (e) { await conn.rollback(); throw e } finally { conn.release() }
 
   req.session.cart = []
+  events.emit('order_created', { order_id: orderId, status: 'new', total: itemsTotal + shipping, items_total: itemsTotal, shipping_price: shipping, carrier: form.carrier, items: lines.reduce((n, l) => n + l.qty, 0) })
   res.redirect('/order/' + token)
 })
 
@@ -220,6 +222,7 @@ app.post('/admin/login', (req, res) => {
     })
   }
   a.push(now); attempts.set(ip, a)
+  events.emit('admin_login_failed', { ip })
   res.status(401).render('admin-login', { error: 'Nesprávné heslo.' })
 })
 app.post('/admin/logout', (req, res) => req.session.destroy(() => res.redirect('/')))
@@ -265,6 +268,8 @@ app.post('/admin/order/:id/status', requireAdmin, async (req, res) => {
   if (st === 'paid') await db.getPool().query("UPDATE orders SET status='paid', paid_at=NOW() WHERE id=? AND status='new'", [id])
   else if (st === 'cancelled') await db.getPool().query("UPDATE orders SET status='cancelled' WHERE id=? AND status IN ('new','paid')", [id])
   else if (st === 'shipped') await db.getPool().query("UPDATE orders SET status='shipped', shipped_at=NOW() WHERE id=? AND status='paid'", [id])
+  const after = await loadOrder('id', id)
+  if (after && after.status === st) events.emit('order_' + st, { order_id: id, status: st, total: after.total, carrier: after.shipping_carrier })
   res.redirect('/admin/order/' + id)
 })
 
@@ -277,8 +282,10 @@ app.post('/admin/order/:id/shipment', requireAdmin, async (req, res) => {
   try {
     const r = await balikobot.createPackage(order)
     await db.getPool().query("UPDATE orders SET package_id=?, tracking_url=?, label_url=?, status='shipped', shipped_at=NOW() WHERE id=?", [r.packageId, r.trackingUrl, r.labelUrl, id])
+    events.emit('order_shipped', { order_id: id, status: 'shipped', total: order.total, carrier: order.shipping_carrier, package_id: r.packageId })
     res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Zásilka vytvořena.'))
   } catch (e) {
+    events.emit('shipment_failed', { order_id: id, carrier: order.shipping_carrier, error: String(e.message).slice(0, 300) })
     console.error(e.message)
     res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent(e.message))
   }
@@ -294,6 +301,7 @@ app.use((err, req, res, next) => {
 if (require.main === module) {
   db.migrate().then(() => {
     app.listen(PORT, () => console.log('Handmade Shop running on http://localhost:' + PORT))
+    events.startSnapshots(db.getPool())
     if (!ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD není nastaveno – administrace je vypnutá.')
     if (!process.env.SESSION_SECRET) console.warn('SESSION_SECRET není nastaveno – session se po restartu zneplatní.')
   }).catch(e => { console.error('Start selhal:', e); process.exit(1) })

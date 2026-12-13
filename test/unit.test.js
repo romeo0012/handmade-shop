@@ -70,3 +70,16 @@ test('šablony se vykreslí', async () => {
   assert.ok(html.includes('Chyba &lt;b&gt;'), 'escapování')
   assert.ok(html.includes('name="_csrf"'))
 })
+
+test('události: JSON řádek a snapshot počtů', async () => {
+  const events = require('../lib/events')
+  const lines = []; const orig = process.stdout.write
+  process.stdout.write = c => { lines.push(String(c)); return true }
+  try {
+    events.emit('order_created', { order_id: 100001, total: 179, carrier: 'ppl' })
+    await events.snapshot({ query: async () => [[{ status: 'new', n: 2, sum_total: 300 }, { status: 'paid', n: 1, sum_total: 179 }, { status: 'shipped', n: 3, sum_total: 900 }]] })
+  } finally { process.stdout.write = orig }
+  const a = JSON.parse(lines[0]), b = JSON.parse(lines[1])
+  assert.strictEqual(a.event, 'order_created'); assert.strictEqual(a.message, 'order_created #100001'); assert.strictEqual(a.carrier, 'ppl')
+  assert.deepStrictEqual([b.orders_new, b.orders_paid, b.orders_shipped, b.orders_cancelled, b.revenue_paid], [2, 1, 3, 0, 1079])
+})
