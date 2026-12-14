@@ -81,6 +81,7 @@ app.use((req, res, next) => {
   res.locals.csrf = req.session.csrf
   res.locals.cart = req.session.cart || []
   res.locals.isAdmin = !!req.session.admin
+  res.locals.adminRole = req.session.admin ? (req.session.admin.role || 'admin') : null
   res.locals.money = n => Number(n).toLocaleString('cs-CZ')
   if (req.method === 'POST' && !(req.headers['content-type'] || '').startsWith('multipart/')) {
     if (!csrfOk(req)) return res.status(403).send('Neplatný bezpečnostní token (CSRF). Obnovte stránku a zkuste to znovu.')
@@ -225,6 +226,15 @@ function requireAdmin(req, res, next) {
   if (req.session.admin) return next()
   res.redirect('/admin/login')
 }
+// úrovně: admin = vše; seller (prodejce) = jen produkty. Starší session bez role se berou jako admin.
+const roleOfSession = req => (req.session.admin && req.session.admin.role) || 'admin'
+function requireRole(...allowed) {
+  return (req, res, next) => requireAdmin(req, res, () => {
+    if (allowed.includes(roleOfSession(req))) return next()
+    res.status(403).send('Nemáte oprávnění pro tuto stránku (role ' + roleOfSession(req) + '). <a href="/admin">Zpět na produkty</a>')
+  })
+}
+const adminOnly = requireRole('admin'), sellerOrAdmin = requireRole('admin', 'seller')
 const safeEq = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(); const y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y) }
 const baseUrl = req => (process.env.PUBLIC_URL || (req.protocol + '://' + req.get('host'))).replace(/\/+$/, '')
 const adminName = req => (req.session.admin && req.session.admin.user) || 'admin'
@@ -253,14 +263,15 @@ app.get('/admin/callback', async (req, res) => {
   if (!login || !req.query.code || !req.query.state || req.query.state !== login.state) return fail('Přihlášení se nezdařilo (neplatný stav). Zkuste to znovu.')
   try {
     const id = await oidc.finish({ code: String(req.query.code), login, redirectUri: baseUrl(req) + '/admin/callback' })
-    if (!oidc.isAdmin(id)) { events.emit('admin_login_denied', { user: id.user }); return fail('Účet ' + id.user + ' nemá roli ' + oidc.ADMIN_ROLE + '.') }
+    const role = oidc.roleOf(id)
+    if (!role) { events.emit('admin_login_denied', { user: id.user }); return fail('Účet ' + id.user + ' nemá roli ' + oidc.ADMIN_ROLE + ' ani ' + oidc.SELLER_ROLE + '.') }
     const cart = req.session.cart
     req.session.regenerate(err => {
       if (err) return fail('Chyba session.')
-      req.session.admin = { user: id.user, email: id.email, oidc: true }
+      req.session.admin = { user: id.user, email: id.email, oidc: true, role }
       req.session.cart = cart
       req.session.csrf = crypto.randomBytes(16).toString('hex')
-      events.emit('admin_login', { user: id.user })
+      events.emit('admin_login', { user: id.user, role })
       req.session.save(() => res.redirect('/admin'))
     })
   } catch (e) { console.error('OIDC: ' + e.message); fail('Přihlášení se nezdařilo: ' + e.message) }
@@ -277,7 +288,7 @@ app.post('/admin/login', (req, res) => {
     attempts.delete(ip)
     return req.session.regenerate(err => {
       if (err) throw err
-      req.session.admin = { user: 'admin (místní heslo)', local: true }
+      req.session.admin = { user: 'admin (místní heslo)', local: true, role: 'admin' }
       req.session.csrf = crypto.randomBytes(16).toString('hex')
       events.emit('admin_login', { user: 'local' })
       req.session.save(() => res.redirect('/admin'))
@@ -297,11 +308,11 @@ app.post('/admin/logout', async (req, res) => {
 })
 
 // nastavení obchodu (IBAN, název, ceny dopravy, poznámka k platbě)
-app.get('/admin/settings', requireAdmin, async (req, res) => {
+app.get('/admin/settings', adminOnly, async (req, res) => {
   const cfg = await loadConfig()
   res.render('admin-settings', { cfg, saved: req.query.saved === '1', error: req.query.error || '', apiOn: balikobot.enabled(), who: adminName(req) })
 })
-app.post('/admin/settings', requireAdmin, async (req, res) => {
+app.post('/admin/settings', adminOnly, async (req, res) => {
   const b = req.body
   const iban = String(b.iban || '').replace(/\s+/g, '').toUpperCase()
   const back = msg => res.redirect('/admin/settings?error=' + encodeURIComponent(msg))
@@ -319,15 +330,15 @@ app.post('/admin/settings', requireAdmin, async (req, res) => {
   res.redirect('/admin/settings?saved=1')
 })
 
-app.get('/admin', requireAdmin, async (req, res) => res.render('admin', { products: await db.listProducts() }))
+app.get('/admin', sellerOrAdmin, async (req, res) => res.render('admin', { products: await db.listProducts() }))
 
-app.get('/admin/product/:id', requireAdmin, async (req, res) => {
+app.get('/admin/product/:id', sellerOrAdmin, async (req, res) => {
   const product = await db.getProduct(req.params.id)
   if (!product) return res.redirect('/admin')
   res.render('admin-product', { product })
 })
 
-app.post('/admin/product/:id', requireAdmin, upload.single('photo'), async (req, res) => {
+app.post('/admin/product/:id', sellerOrAdmin, upload.single('photo'), async (req, res) => {
   if (!csrfOk(req)) { return res.status(403).send('Neplatný bezpečnostní token (CSRF).') }
   const product = await db.getProduct(req.params.id)
   if (!product) return res.redirect('/admin')
@@ -343,18 +354,18 @@ app.post('/admin/product/:id', requireAdmin, upload.single('photo'), async (req,
   res.redirect('/admin/product/' + product.id)
 })
 
-app.get('/admin/orders', requireAdmin, async (req, res) => {
+app.get('/admin/orders', adminOnly, async (req, res) => {
   const [orders] = await db.getPool().query('SELECT * FROM orders ORDER BY id DESC LIMIT 200')
   res.render('admin-orders', { orders, carriers: (await loadConfig()).carriers })
 })
 
-app.get('/admin/order/:id', requireAdmin, async (req, res) => {
+app.get('/admin/order/:id', adminOnly, async (req, res) => {
   const order = await loadOrder('id', intOr(req.params.id, 0))
   if (!order) return res.redirect('/admin/orders')
   res.render('admin-order', { order, carrier: (await loadConfig()).carriers[order.shipping_carrier], apiOn: balikobot.enabled(), msg: req.query.msg || '' })
 })
 
-app.post('/admin/order/:id/status', requireAdmin, async (req, res) => {
+app.post('/admin/order/:id/status', adminOnly, async (req, res) => {
   const id = intOr(req.params.id, 0)
   const st = String(req.body.status || '')
   if (st === 'paid') await db.getPool().query("UPDATE orders SET status='paid', paid_at=NOW() WHERE id=? AND status='new'", [id])
@@ -365,7 +376,7 @@ app.post('/admin/order/:id/status', requireAdmin, async (req, res) => {
   res.redirect('/admin/order/' + id)
 })
 
-app.post('/admin/order/:id/shipment', requireAdmin, async (req, res) => {
+app.post('/admin/order/:id/shipment', adminOnly, async (req, res) => {
   const id = intOr(req.params.id, 0)
   const order = await loadOrder('id', id)
   if (!order || order.status !== 'paid') return res.redirect('/admin/order/' + id + '?msg=' + encodeURIComponent('Zásilku lze vytvořit jen u zaplacené objednávky.'))

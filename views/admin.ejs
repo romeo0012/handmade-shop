@@ -2,7 +2,7 @@
 
 <section class="admin">
   <h1>Správa produktů</h1>
-  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a></p>
+  <p><a href="/admin">Produkty</a><% if (adminRole === 'admin') { %> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a><% } %></p>
   <form action="/admin/logout" method="POST" style="margin-bottom:12px"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-sm btn-secondary">Odhlásit</button></form>
   <table class="admin-table">
     <thead>

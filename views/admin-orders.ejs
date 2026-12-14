@@ -2,7 +2,7 @@
 
 <section class="admin">
   <h1>Objednávky</h1>
-  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a></p>
+  <p><a href="/admin">Produkty</a><% if (adminRole === 'admin') { %> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a><% } %></p>
   <table class="admin-table">
     <thead><tr><th>Č. (VS)</th><th>Datum</th><th>Zákazník</th><th>Doprava</th><th>Celkem</th><th>Stav</th><th></th></tr></thead>
     <tbody>

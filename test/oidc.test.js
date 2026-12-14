@@ -39,3 +39,10 @@ test('oidc: špatný nonce, audience, issuer, prošlý token a chybějící role
   const id = await oidc.finish({ code: 'c', login, redirectUri: 'r' }, fakeFetch(base))
   assert.ok(!oidc.isAdmin(id))
 })
+
+test('roleOf: admin / seller / bez role', () => {
+  assert.equal(oidc.roleOf({ roles: ['shop-admin', 'x'] }), 'admin')
+  assert.equal(oidc.roleOf({ roles: ['shop-seller'] }), 'seller')
+  assert.equal(oidc.roleOf({ roles: ['shop-admin', 'shop-seller'] }), 'admin')
+  assert.equal(oidc.roleOf({ roles: ['kibana-viewer'] }), null)
+})

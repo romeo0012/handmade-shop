@@ -50,7 +50,7 @@ test('Balíkobot: vypnuto bez klíčů, zásilka přes mock fetch', async () => 
 
 test('šablony se vykreslí', async () => {
   const v = n => path.join(__dirname, '..', 'views', n + '.ejs')
-  const base = { csrf: 'tok', cart: [{ id: 'a', name: 'Kabelka', price: 100, qty: 2 }], isAdmin: false, money: n => String(n) }
+  const base = { csrf: 'tok', cart: [{ id: 'a', name: 'Kabelka', price: 100, qty: 2 }], isAdmin: false, adminRole: 'admin', money: n => String(n) }
   const items = [{ name: 'Kabelka', qty: 1, price: 100 }]
   const order = { id: 100001, status: 'new', total: 179, shipping_price: 79, shipping_carrier: 'zasilkovna', pickup_point_name: 'X', pickup_point_id: '1', items, customer_name: 'N', customer_email: 'e@x.cz', customer_phone: '', created_at: new Date(), note: '', package_id: '', tracking_url: '', label_url: '', address_street: '', address_zip: '', address_city: '' }
   const carriers = bb.CARRIERS
@@ -70,6 +70,11 @@ test('šablony se vykreslí', async () => {
   const html = await ejs.renderFile(v('checkout'), { ...base, total: 1, carriers, apiOn: false, error: 'Chyba <b>', form: {} })
   assert.ok(html.includes('Chyba &lt;b&gt;'), 'escapování')
   assert.ok(html.includes('name="_csrf"'))
+  // prodejce v navigaci nevidí objednávky ani nastavení
+  const adm = await ejs.renderFile(v('admin'), { ...base, adminRole: 'admin', products: [] })
+  const sel = await ejs.renderFile(v('admin'), { ...base, adminRole: 'seller', products: [] })
+  assert.ok(adm.includes('/admin/settings') && adm.includes('/admin/orders'))
+  assert.ok(!sel.includes('/admin/settings') && !sel.includes('/admin/orders') && sel.includes('/admin'))
 })
 
 test('události: JSON řádek a snapshot počtů', async () => {

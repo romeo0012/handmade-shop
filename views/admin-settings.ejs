@@ -2,7 +2,7 @@
 
 <section class="admin">
   <h1>Nastavení obchodu</h1>
-  <p><a href="/admin">Produkty</a> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a> · Přihlášen: <%= who %></p>
+  <p><a href="/admin">Produkty</a><% if (adminRole === 'admin') { %> · <a href="/admin/orders">Objednávky</a> · <a href="/admin/settings">Nastavení</a><% } %> · Přihlášen: <%= who %></p>
   <% if (saved) { %><p class="form-ok">Uloženo.</p><% } %>
   <% if (error) { %><p class="form-error"><%= error %></p><% } %>
 
